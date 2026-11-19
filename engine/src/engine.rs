@@ -576,11 +576,10 @@ impl Engine {
         // A press with ⌥ is the key's shifted JIS character in every layout that reads it (kana:
         // its full-width form), so it says nothing about which layout is meant: the models see
         // the other keys.
-        let plain = self.presses.iter().filter(|p| !p.alt);
-        let Some(symbols) = plain.map(|&p| crate::keymodel::symbol(p)).collect::<Option<Vec<u8>>>() else {
-            return none;
-        };
-        if symbols.is_empty() {
+        // Each layout sees the keys its own way (keymodel::symbol_in: a Shift that types nothing
+        // different there is dropped).
+        let symbols = |id: u32| self.presses.iter().filter(|p| !p.alt).map(|&p| crate::keymodel::symbol_in(id, p)).collect::<Option<Vec<u8>>>();
+        if self.presses.iter().all(|p| p.alt) || symbols(QWERTY).is_none() {
             return none;
         }
         let scores: Vec<Option<f64>> = enabled
@@ -589,7 +588,7 @@ impl Engine {
                 let reads = self.presses.iter().all(|&p| layout::takes(id, p));
                 // The keys as the start of a word, which ends at the last one or (counted less) goes on.
                 let whole = |(keys, end): (f64, f64)| keys + (end.exp() * (1.0 - KEY_GOES_ON) + KEY_GOES_ON).ln();
-                models.score(id, &symbols).filter(|_| reads).map(whole)
+                symbols(id).and_then(|s| models.score(id, &s)).filter(|_| reads).map(whole)
             })
             .collect();
         if scores.iter().flatten().count() < 2 {
@@ -611,7 +610,8 @@ impl Engine {
             return None;
         }
         let models = KeyModels::built_in()?;
-        let symbols = self.presses.iter().map(|&p| crate::keymodel::symbol(p)).collect::<Option<Vec<u8>>>()?;
+        let symbols = |id: u32| self.presses.iter().map(|&p| crate::keymodel::symbol_in(id, p)).collect::<Option<Vec<u8>>>();
+        symbols(QWERTY)?;
         let whole = layout::qwerty(&self.presses);
         if self.data.is_english(&whole) || self.data.is_english_rare(&whole) {
             return None;
@@ -638,7 +638,8 @@ impl Engine {
                     _ => continue,
                 };
                 let fits = if japanese { name && crate::particles::japanese(&ending) } else { crate::particles::korean(&ending) };
-                let (Some(a), Some(b)) = (ended(QWERTY, &symbols[..at]), ended(id, &symbols[at..])) else { continue };
+                let (Some(a), Some(b)) = (symbols(QWERTY).and_then(|s| ended(QWERTY, &s[..at])), symbols(id).and_then(|s| ended(id, &s[at..])))
+                else { continue };
                 let score = a + b + if known { SPLIT_KNOWN } else { SPLIT_NAME }.ln();
                 if fits && best.as_ref().is_none_or(|b| (known, score) > (b.0, b.1)) {
                     best = Some((known, score, start.clone() + &ending, japanese));
@@ -648,7 +649,7 @@ impl Engine {
         let (_, score, text, japanese) = best?;
         // Its share among the readings of all the keys, as `key_evidence` shares them.
         let wholes = enabled.iter().filter(|&&id| self.presses.iter().all(|&p| layout::takes(id, p))).filter_map(|&id| {
-            models.score(id, &symbols).map(|(keys, end)| keys + (end.exp() * (1.0 - KEY_GOES_ON) + KEY_GOES_ON).ln())
+            symbols(id).and_then(|s| models.score(id, &s)).map(|(keys, end)| keys + (end.exp() * (1.0 - KEY_GOES_ON) + KEY_GOES_ON).ln())
         });
         let all: Vec<f64> = wholes.chain([score]).collect();
         let top = all.iter().copied().fold(f64::NEG_INFINITY, f64::max);

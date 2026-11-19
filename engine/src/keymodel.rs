@@ -56,6 +56,17 @@ pub fn symbol(p: Press) -> Option<u8> {
     p.key.is_kana_space().then(|| p.key as u8 + if p.shift { SHIFTED } else { 0 })
 }
 
+/// A press as layout `layout`'s model sees it: Shift on a key whose Shift types the same as without
+/// it in a Korean layout (2-set's ⇧M is ㅡ, as M) is a Shift held a key too long, so the model sees
+/// the key alone: its corpus never has that Shift (쓰는 typed fast as TMsms).
+pub fn symbol_in(layout: u32, p: Press) -> Option<u8> {
+    let idle = p.shift && !p.alt && {
+        let shifted = crate::layout::role(layout, p.key, true);
+        shifted.is_some() && shifted == crate::layout::role(layout, p.key, false)
+    };
+    symbol(if idle { Press { shift: false, ..p } } else { p })
+}
+
 /// A history's key: its symbols as base-97 digits, oldest first.
 pub fn history_key(symbols: &[u8]) -> u32 {
     symbols.iter().fold(0, |k, &s| k * ALPHABET as u32 + s as u32)
@@ -192,6 +203,14 @@ mod tests {
         assert_eq!(symbol(Press::new(Key::Digit1, true)), Some(48));
         assert_eq!(symbol(Press::new(Key::IntlRo, true)), Some(95));
         assert_eq!(symbol(Press::new(Key::Space, false)), None);
+    }
+
+    #[test]
+    fn a_shift_that_types_nothing_different_is_dropped() {
+        // 2-set: ⇧M is ㅡ as M is; ⇧T is ㅆ, not ㅅ. QWERTY's Shift always counts.
+        assert_eq!(symbol_in(10, Press::new(Key::KeyM, true)), symbol(Press::new(Key::KeyM, false)));
+        assert_eq!(symbol_in(10, Press::new(Key::KeyT, true)), symbol(Press::new(Key::KeyT, true)));
+        assert_eq!(symbol_in(0, Press::new(Key::KeyM, true)), symbol(Press::new(Key::KeyM, true)));
     }
 
     #[test]

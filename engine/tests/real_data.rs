@@ -459,6 +459,13 @@ fn a_set_shows_the_layout_that_was_typed() {
             assert_eq!(shown(sets, &keys), word, "{sets:?}");
         }
     }
+    // 2-set typed fast: Shift held a key too long (쓰는 as TMsms, 빨리 as QKfFL, 있는 as dlTSms). A
+    // capital on a key whose Shift types the same jamo is no evidence for English.
+    for (typed, want) in [("Tmsms", "쓰는"), ("TMsms", "쓰는"), ("QKfFL", "빨리"), ("dlTSms", "있는")] {
+        for sets in [&[0, 10][..], &[10, 0]] {
+            assert_eq!(shown(sets, &letters(typed)), want, "{typed} {sets:?}");
+        }
+    }
     use Key::*;
     let plain = |keys: &[Key]| keys.iter().map(|&k| (k, false)).collect::<Vec<_>>();
     assert_eq!(shown(&[0, 13], &plain(&[KeyV, KeyH, KeyE, KeyD, Slash, KeyD])), "한국");

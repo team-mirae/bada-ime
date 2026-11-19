@@ -517,7 +517,9 @@ the output.
   boundary (Witten–Bell smoothed). When two or more enabled layouts with a model read the staged
   keys, each scores them as the start of a word that ends at the last key or (counted 0.02) goes
   on, and the scores become shares that sum to one. A key typed with ⌥ is the same character in
-  every layout, so the models don't see it. Each such layout's rows then move together, keeping
+  every layout, so the models don't see it; nor do they see a Shift that types the same jamo as
+  without it in a Korean layout (2-set's ⇧M is ㅡ): a Shift held a key too long, as in 쓰는 typed
+  fast as `TMsms`, which that layout's model sees as `Tmsms`. Each such layout's rows then move together, keeping
   their order and the gaps between them: its first row to **80**, **85** if the table knows the
   reading as a word (85 and up), **40 more** for a word of the user's dictionary; times the
   layout's weight; plus **5 × ln(share)**, at most −60. So the table orders one layout's rows, and
